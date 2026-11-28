@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#004439">
+  <meta name="color-scheme" content="dark">
+    <link rel="icon" type="image/png" href="../../assets/media/favicon.png">
+  <link rel="apple-touch-icon" href="../../assets/media/favicon.png">
+    <meta name="description" content="Swallow a meal and follow it through stomach, small intestine and colon — enzymes, pH, bile and absorption. Free interactive classroom simulation. Built for Kenyan classrooms and free on EdVibe.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://edvibe.co.ke/simulation.php?slug=digestive-system">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="EdVibe">
+  <meta property="og:title" content="The Digestive System Simulation | EdVibe">
+  <meta property="og:description" content="Swallow a meal and follow it through stomach, small intestine and colon — enzymes, pH, bile and absorption. Free interactive classroom simulation. Built for Kenyan classrooms and free on EdVibe.">
+  <meta property="og:url" content="https://edvibe.co.ke/simulation.php?slug=digestive-system">
+  <meta property="og:image" content="https://edvibeke.github.io/edvibe-simulations/sims/digestive-system/thumbnail.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@edvibeke">
+  <meta name="twitter:title" content="The Digestive System Simulation | EdVibe">
+  <meta name="twitter:description" content="Swallow a meal and follow it through stomach, small intestine and colon — enzymes, pH, bile and absorption. Free interactive classroom simulation. Built for Kenyan classrooms and free on EdVibe.">
+  <meta name="twitter:image" content="https://edvibeke.github.io/edvibe-simulations/sims/digestive-system/thumbnail.jpg">
+  <title>The Digestive System Simulation | EdVibe</title>
+  <link rel="stylesheet" href="../../shared/edvibe-sim.css">
+  <link rel="stylesheet" href="../../shared/edvibe-brand.css">
+  <script>if (window.self !== window.top) document.documentElement.classList.add('eb-iframe');document.documentElement.classList.add('eb-js');</script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="eb-sim">
+
+  <a class="ev-skip" href="#main">Skip to the simulation</a>
+
+  <header class="eb-header">
+    <div class="eb-header__inner">
+      <a class="eb-logo" href="https://edvibe.co.ke/index.php" aria-label="EdVibe home">
+        <img src="../../assets/media/logo.png" alt="EdVibe">
+      </a>
+      <button class="eb-nav-toggle" type="button" aria-expanded="false" aria-controls="ebMenu" aria-label="Open navigation">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="eb-menu" id="ebMenu">
+        <nav class="eb-nav" aria-label="Main navigation">
+          <a href="https://edvibe.co.ke/index.php">Home</a>
+          <a href="https://edvibe.co.ke/notes.php">Notes &amp; Summary</a>
+          <a href="https://edvibe.co.ke/quizzes.php">Quizzes</a>
+          <a href="../../index.html" aria-current="page">Simulations</a>
+          <a href="https://edvibe.co.ke/about.php">About us</a>
+          <a href="https://edvibe.co.ke/contact.php">Contact</a>
+        </nav>
+        <div class="eb-actions">
+          <a class="eb-login" href="https://edvibe.co.ke/login.php">Login</a>
+          <a class="eb-signup" href="https://edvibe.co.ke/register.php">Sign up free</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="eb-sim-main">
+
+  <header class="ev-header">
+    <div class="ev-header__text">
+      <span class="eb-sim-tag">biology · Interactive</span>
+      <h1>The Digestive System</h1>
+      <p>Swallow a meal and follow it all the way through to waste.</p>
+    </div>
+    <div class="ev-header__actions">
+      <a class="ev-btn ev-btn--ghost" href="../../index.html">
+        <i data-lucide="arrow-left" aria-hidden="true"></i> All simulations
+      </a>
+      <button type="button" class="ev-btn ev-btn--ghost" data-action="reset">
+        <i data-lucide="rotate-ccw" aria-hidden="true"></i> Reset
+      </button>
+      <button type="button" class="ev-btn ev-btn--ghost" data-action="help">
+        <i data-lucide="help-circle" aria-hidden="true"></i> Help
+      </button>
+    </div>
+  </header>
+
+  <main class="ev-stage" id="main" tabindex="-1">
+    <canvas id="stage" width="900" height="540" role="img"
+            aria-label="A whole digestive tract from mouth to anus, showing a meal travelling down by peristalsis, being broken down by pH-gated enzymes in the stomach and small intestine, absorbed through the villi into the blood and lymph, and having its water reclaimed in the colon"></canvas>
+
+    <section class="ev-stage-panels" aria-label="Meal and enzyme details">
+      <div class="ev-stage-panel">
+        <h2>What is in the meal</h2>
+        <p>Every part is broken down somewhere different.</p>
+        <ul class="ev-meal-list">
+          <li><span class="ev-meal-dot" style="background:#fbbf24"></span><strong>Carbohydrate</strong><span>mouth, then small intestine</span></li>
+          <li><span class="ev-meal-dot" style="background:#f472b6"></span><strong>Protein</strong><span>stomach, then small intestine</span></li>
+          <li><span class="ev-meal-dot" style="background:#fb923c"></span><strong>Fat</strong><span>small intestine — bile must emulsify it</span></li>
+          <li><span class="ev-meal-dot" style="background:#a3e635"></span><strong>Fibre</strong><span>no human enzyme — it reaches the colon</span></li>
+        </ul>
+      </div>
+      <div class="ev-stage-panel">
+        <h2>The enzyme in charge</h2>
+        <p>Each one has a narrow pH window.</p>
+        <div class="ev-enzyme-head">
+          <strong id="mobileOrgan">Mouth</strong>
+          <span id="mobilePh">pH 2.0</span>
+        </div>
+        <p class="ev-enzyme-name" id="mobileEnzyme">salivary amylase</p>
+        <p class="ev-enzyme-state" id="mobileState">enzyme active here</p>
+      </div>
+    </section>
+
+    <section class="ev-footer" aria-label="Digestion details">
+      <div class="ev-footer__col">
+        <div class="ev-footer__head">
+          <span class="ev-footer__label">Digested</span>
+          <strong class="ev-footer__value" id="footerPct">0%</strong>
+        </div>
+        <div class="ev-footer__bar" aria-hidden="true">
+          <span class="ev-footer__seg" id="footerSegCarb"></span>
+          <span class="ev-footer__seg" id="footerSegProtein"></span>
+          <span class="ev-footer__seg" id="footerSegFat"></span>
+          <span class="ev-footer__seg" id="footerSegFibre"></span>
+        </div>
+        <p class="ev-footer__hint">chopped by enzymes into units small enough to absorb</p>
+        <div class="ev-footer__head">
+          <span class="ev-footer__label">Surface area</span>
+          <strong class="ev-footer__value" id="footerSurface">&times;1.00</strong>
+        </div>
+        <p class="ev-footer__hint">chew more and every enzyme goes faster</p>
+      </div>
+
+      <div class="ev-footer__col">
+        <h3 class="ev-footer__title">Absorbed into the body</h3>
+        <div class="ev-footer__row">
+          <span>Carbohydrate</span><strong class="ev-footer__value" id="footerAbsCarb">0.0 g</strong>
+        </div>
+        <p class="ev-footer__hint">portal vein &rarr; liver</p>
+        <div class="ev-footer__row">
+          <span>Protein</span><strong class="ev-footer__value" id="footerAbsProtein">0.0 g</strong>
+        </div>
+        <p class="ev-footer__hint">portal vein &rarr; liver</p>
+        <div class="ev-footer__row">
+          <span>Fat</span><strong class="ev-footer__value" id="footerAbsFat">0.0 g</strong>
+        </div>
+        <p class="ev-footer__hint">lymph duct, not the blood</p>
+      </div>
+
+      <div class="ev-footer__col">
+        <h3 class="ev-footer__title">Colon</h3>
+        <div class="ev-footer__row">
+          <span>water reabsorbed</span><strong class="ev-footer__value" id="footerWater">0 / 0 mL</strong>
+        </div>
+        <div class="ev-footer__row">
+          <span>insulin released</span><strong class="ev-footer__value" id="footerInsulin">0.0 mU/L</strong>
+        </div>
+        <div class="ev-footer__row">
+          <span>left over</span><strong class="ev-footer__value" id="footerLeftover">&mdash;</strong>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="ev-controls" aria-label="Controls">
+    <div class="ev-control">
+      <div class="ev-control__row">
+        <label for="peristalsis">Peristalsis strength</label>
+        <span class="ev-slider__value" id="peristalsisValue">1.00&times;</span>
+      </div>
+      <input type="range" id="peristalsis" class="ev-slider"
+             min="40" max="250" step="5" value="100">
+    </div>
+    <div class="ev-control">
+      <div class="ev-control__row">
+        <label for="acidity">Stomach acidity (pH)</label>
+        <span class="ev-slider__value" id="acidityValue">2.0</span>
+      </div>
+      <input type="range" id="acidity" class="ev-slider"
+             min="15" max="45" step="1" value="20">
+    </div>
+    <div class="ev-control">
+      <div class="ev-control__row">
+        <label for="bile">Bile flow</label>
+        <span class="ev-slider__value" id="bileValue">60%</span>
+      </div>
+      <input type="range" id="bile" class="ev-slider"
+             min="0" max="100" step="5" value="60">
+    </div>
+    <div class="ev-control">
+      <div class="ev-control__row">
+        <label for="fibre">Fibre in the meal</label>
+        <span class="ev-slider__value" id="fibreValue">10 g</span>
+      </div>
+      <input type="range" id="fibre" class="ev-slider"
+             min="0" max="40" step="5" value="10">
+    </div>
+    <div class="ev-actions">
+      <button type="button" class="ev-btn ev-btn--primary" id="chewBtn">
+        <i data-lucide="activity" aria-hidden="true"></i> Chew
+      </button>
+      <button type="button" class="ev-btn" id="feedBtn">
+        <i data-lucide="utensils" aria-hidden="true"></i> Feed a meal
+      </button>
+      <button type="button" class="ev-btn" id="pauseBtn" aria-pressed="false">
+        <i data-lucide="pause" aria-hidden="true"></i> Pause
+      </button>
+      <button type="button" class="ev-btn ev-btn--ghost" id="labelsBtn" aria-pressed="true">
+        <i data-lucide="tag" aria-hidden="true"></i> Labels
+      </button>
+    </div>
+  </section>
+
+  <section class="ev-readout" aria-label="Measurements" role="group">
+    <div class="ev-readout__item">
+      <span class="ev-readout__label">Now in</span>
+      <span class="ev-readout__value ev-readout__value--text" id="whereValue">Mouth</span>
+    </div>
+    <div class="ev-readout__item">
+      <span class="ev-readout__label">Digested</span>
+      <span class="ev-readout__value" id="digestedValue">0%</span>
+    </div>
+    <div class="ev-readout__item">
+      <span class="ev-readout__label">Energy taken up</span>
+      <span class="ev-readout__value" id="energyValue">0 kcal</span>
+    </div>
+    <div class="ev-readout__item">
+      <span class="ev-readout__label">Blood glucose</span>
+      <span class="ev-readout__value" id="glucoseValue">90 mg/dL</span>
+    </div>
+    <div class="ev-readout__item">
+      <span class="ev-readout__label">Water reabsorbed</span>
+      <span class="ev-readout__value" id="waterValue">0 mL</span>
+    </div>
+    <div class="ev-readout__item">
+      <span class="ev-readout__label">Transit time</span>
+      <span class="ev-readout__value" id="transitValue">0.0 h</span>
+    </div>
+  </section>
+
+  <section class="ev-help" id="help" hidden>
+    <strong>How to use:</strong> Press <em>Feed a meal</em> and the bolus waits in your mouth while
+    you chew — the clock does not start until the swallow carries it down. Chewing is not cosmetic,
+    it multiplies the surface area the enzymes can work on. Watch the pink bolus travel down by
+    peristalsis. The stomach is acid, so only pepsin
+    works there; the small intestine is neutralised by bicarbonate from the pancreas, which is when
+    amylase, trypsin and lipase get to act, while bile breaks fat into droplets so lipase has
+    something to grip. Watch for absorbed dots crossing the wall into the blood and lymph vessels.
+    Finally the colon reclaims water and you get the balance back. Turn peristalsis right up and
+    notice what happens to absorption; lower the stomach pH and watch salivary amylase die.
+  </section>
+
+  <section class="ev-insight" id="insight" hidden>
+    <i data-lucide="lightbulb" aria-hidden="true"></i>
+    <span>Notice: digestion is not one step, it is a schedule. Each enzyme only works inside a
+    narrow pH window, so the stomach's acid has to be switched off again by bicarbonate before the
+    next set can act — and a bolus that moves too fast simply passes enzymes by. Absorption depends
+    on two things you can see here: how much surface area chewing created, and how long the food
+    lingers against the villi. And not everything takes the same route: sugars and amino acids go
+    straight to the liver through the portal vein, but fats are packaged and sent down the lymphatic
+    duct first.</span>
+  </section>
+
+  </div>
+
+  <footer class="eb-footer">
+    <div class="eb-footer__inner">
+      <div class="eb-footer__brand">
+        <img src="../../assets/media/logo.png" alt="EdVibe">
+        <p>Free, interactive science resources for Kenyan classrooms. <span class="eb-always">ALWAYS.</span></p>
+      </div>
+      <div>
+        <h4>Keep learning</h4>
+        <ul>
+          <li><a href="https://edvibe.co.ke/notes.php">All notes</a></li>
+          <li><a href="https://edvibe.co.ke/quizzes.php">Practice quizzes</a></li>
+          <li><a href="../../index.html">All simulations</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>EdVibe</h4>
+        <ul>
+          <li><a href="https://edvibe.co.ke/about.php">About us</a></li>
+          <li><a href="https://edvibe.co.ke/contact.php">Contact</a></li>
+          <li><a href="https://edvibe.co.ke/register.php">Sign up free</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="eb-footer__bottom">
+      <span>© 2026 EdVibe · Made with care in Nairobi, Kenya</span>
+      <span><a href="https://edvibe.co.ke/terms.php">Terms</a> · <a href="https://edvibe.co.ke/privacy.php">Privacy</a></span>
+    </div>
+  </footer>
+
+  <script src="../../shared/edvibe-sim.js"></script>
+  <script src="../../shared/lucide.min.js"></script>
+  <script src="../../shared/edvibe-brand.js"></script>
+  <script src="prototype/geometry.generated.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
