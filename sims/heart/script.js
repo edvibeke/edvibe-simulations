@@ -32,6 +32,14 @@
   const ANAT_TX = ANAT.x + (ANAT.w - SRC.w * ANAT_K) / 2 - SRC.x * ANAT_K;
   const ANAT_TY = ANAT.y + (ANAT.h - SRC.h * ANAT_K) / 2 - SRC.y * ANAT_K;
 
+  const USE_SVG_ART = true;
+  const ROUTE_DEBUG = false;
+  const SVG_ROOT = { w: 663, h: 652 };
+  const SVG_ART_FIT = 0.98;
+  const SVG_ART_SCALE = Math.min(ANAT.w / SVG_ROOT.w, ANAT.h / SVG_ROOT.h) * SVG_ART_FIT;
+  const SVG_ART_TX = ANAT.x + (ANAT.w - SVG_ROOT.w * SVG_ART_SCALE) / 2;
+  const SVG_ART_TY = ANAT.y + (ANAT.h - SVG_ROOT.h * SVG_ART_SCALE) / 2;
+
   // Pressure-volume loop, top right, level with the anatomy.
   const PV_BOX = { x: 612, y: ANAT.y, w: 368, h: ANAT.h };
   const PV_PLOT = { x: PV_BOX.x + 34, y: PV_BOX.y + 30, w: PV_BOX.w - 56, h: PV_BOX.h - 74 };
@@ -365,7 +373,7 @@
             const prev = this.pts[this.pts.length - 1];
             total += Math.hypot(list[i].x - prev.x, list[i].y - prev.y);
           }
-          this.pts.push({ x: list[i].x, y: list[i].y, s: total, src });
+          this.pts.push({ x: list[i].x, y: list[i].y, s: total, src, tag: list[i].tag || 'visible' });
         }
       }
       // A malformed point makes the running length NaN, and a NaN length
@@ -390,7 +398,7 @@
       const seg = b.s - a.s || 1;
       const u = clamp((d - a.s) / seg, 0, 1);
       return {
-        x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), src: a.src,
+        x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), src: a.src, tag: a.tag,
         dx: (b.x - a.x) / seg, dy: (b.y - a.y) / seg
       };
     }
@@ -541,6 +549,144 @@
     { x: BED_R.x, y: BED_R.y }             // bed centre: fully deoxygenated
   ];
 
+  function routeByName(name) {
+    const data = window.SVG_ROUTES_DATA;
+    if (!data || !data.routes) return null;
+    return data.routes.find((r) => r.name === name) || null;
+  }
+
+  function nearestPointIndex(pts, target) {
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const dx = pts[i].x - target.x, dy = pts[i].y - target.y;
+      const d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  function sliceRoutePoints(pts, start, endInclusive) {
+    const out = [];
+    const step = start <= endInclusive ? 1 : -1;
+    for (let i = start; step > 0 ? i <= endInclusive : i >= endInclusive; i += step) {
+      const p = pts[i];
+      out.push({ x: p.x, y: p.y, tag: p.tag || 'visible' });
+    }
+    return out;
+  }
+
+  function concatRoutePoints(...lists) {
+    const out = [];
+    for (const list of lists) {
+      for (const p of list) {
+        if (out.length) {
+          const last = out[out.length - 1];
+          if (Math.abs(last.x - p.x) < 1e-6 && Math.abs(last.y - p.y) < 1e-6) {
+            if (last.tag !== p.tag) last.tag = p.tag;
+            continue;
+          }
+        }
+        out.push({ x: p.x, y: p.y, tag: p.tag || 'visible' });
+      }
+    }
+    return out;
+  }
+
+  function trackFromPoints(name, color, points, splitTarget, splitMode) {
+    let splitIdx = nearestPointIndex(points, splitTarget);
+    let splitS = 0;
+    for (let i = 1; i <= splitIdx; i++) splitS += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    const segs = [];
+    const fillPts = [];
+    const ejectPts = [];
+    for (let i = 0; i < points.length; i++) {
+      const src = i <= splitIdx ? 'fill' : 'eject';
+      (src === 'fill' ? fillPts : ejectPts).push(points[i]);
+    }
+    if (splitMode === 'blue') {
+      if (fillPts.length) fillPts[0].srcOverride = 'fill';
+      if (ejectPts.length) ejectPts[ejectPts.length - 1].srcOverride = 'fill';
+      if (!ejectPts.length && fillPts.length) fillPts[fillPts.length - 1].srcOverride = 'fill';
+    }
+    const built = [];
+    for (let i = 0; i < points.length; i++) {
+      let src = i <= splitIdx ? 'fill' : 'eject';
+      if (splitMode === 'blue' && (i === 0 || i === points.length - 1)) src = 'fill';
+      built.push({ x: points[i].x, y: points[i].y, tag: points[i].tag || 'visible', src });
+    }
+    let curSrc = built[0].src;
+    let curList = [{ x: built[0].x, y: built[0].y, tag: built[0].tag }];
+    for (let i = 1; i < built.length; i++) {
+      if (built[i].src !== curSrc) {
+        segs.push([curSrc, curList]);
+        curList = [{ x: built[i - 1].x, y: built[i - 1].y, tag: built[i - 1].tag }, { x: built[i].x, y: built[i].y, tag: built[i].tag }];
+        curSrc = built[i].src;
+      } else {
+        curList.push({ x: built[i].x, y: built[i].y, tag: built[i].tag });
+      }
+    }
+    segs.push([curSrc, curList]);
+    const track = new Track(segs);
+    track.name = name;
+    track.color = color;
+    track.splitS = splitS;
+    track.splitIdx = splitIdx;
+    return track;
+  }
+
+  function buildRouteTracks() {
+    const svcR = routeByName('blue-svc-right');
+    const svcL = routeByName('blue-svc-left');
+    const ivc = routeByName('blue-ivc');
+    const pv1L = routeByName('red-pv1-left');
+    const pv2L = routeByName('red-pv2-left');
+    const pv1R = routeByName('red-pv1-right');
+    const pv2R = routeByName('red-pv2-right');
+    const aoL = routeByName('aorta-top-left');
+    const aoM = routeByName('aorta-top-middle');
+    const aoR = routeByName('aorta-top-right');
+    const needed = [svcR, svcL, ivc, pv1L, pv2L, pv1R, pv2R, aoL, aoM, aoR];
+    if (needed.some((r) => !r || !r.points || r.points.length < 2)) return null;
+
+    const svcBranchIdx = nearestPointIndex(svcR.points, { x: 329, y: 185 });
+    const ivcJoinInSvcR = nearestPointIndex(svcR.points, { x: 240, y: 398 });
+    const ivcEndIdx = ivc.points.length - 1;
+
+    const blueDefs = [
+      { name: 'blue-svc-right-lung', points: sliceRoutePoints(svcR.points, 0, svcR.points.length - 1) },
+      { name: 'blue-svc-left-lung', points: concatRoutePoints(sliceRoutePoints(svcR.points, 0, svcBranchIdx), sliceRoutePoints(svcL.points, 0, svcL.points.length - 1)) },
+      { name: 'blue-ivc-right-lung', points: concatRoutePoints(sliceRoutePoints(ivc.points, 0, ivcEndIdx), sliceRoutePoints(svcR.points, ivcJoinInSvcR, svcR.points.length - 1)) },
+      { name: 'blue-ivc-left-lung', points: concatRoutePoints(sliceRoutePoints(ivc.points, 0, ivcEndIdx), sliceRoutePoints(svcR.points, ivcJoinInSvcR, svcBranchIdx), sliceRoutePoints(svcL.points, 0, svcL.points.length - 1)) }
+    ];
+    const blueTracks = blueDefs.map((d) => trackFromPoints(d.name, 'blue', d.points, { x: 310, y: 368 }, 'blue'));
+
+    const redVeins = [pv1L, pv2L, pv1R, pv2R];
+    const aortas = [aoL, aoM, aoR];
+    const redTracks = [];
+    for (const vein of redVeins) {
+      for (const ao of aortas) {
+        const pts = concatRoutePoints(sliceRoutePoints(vein.points, 0, vein.points.length - 1), sliceRoutePoints(ao.points, 0, ao.points.length - 1));
+        redTracks.push(trackFromPoints(`red-${vein.name}-${ao.name}`, 'red', pts, { x: 374, y: 347 }, 'red'));
+      }
+    }
+    return { blueTracks, redTracks, all: blueTracks.concat(redTracks) };
+  }
+
+  const ROUTE_TRACKS = buildRouteTracks();
+  if (ROUTE_TRACKS) {
+    console.log('TRACK_COUNT', ROUTE_TRACKS.all.length);
+    for (const t of ROUTE_TRACKS.all) {
+      const p0 = t.pts[0], p1 = t.pts[t.pts.length - 1];
+      console.log('TRACK', t.name, 'length=' + t.total.toFixed(3), 'first=' + JSON.stringify({ x: p0.x, y: p0.y, tag: p0.tag }), 'last=' + JSON.stringify({ x: p1.x, y: p1.y, tag: p1.tag }), 'splitS=' + t.splitS.toFixed(3));
+    }
+    const sampleBlue = ROUTE_TRACKS.blueTracks[0];
+    const sampleRed = ROUTE_TRACKS.redTracks[0];
+    console.log('SPLIT_BLUE', sampleBlue.name, sampleBlue.splitS.toFixed(3));
+    console.log('SPLIT_RED', sampleRed.name, sampleRed.splitS.toFixed(3));
+  } else {
+    console.log('TRACK_COUNT', 0, 'ROUTE_DATA_MISSING');
+  }
+
   const CIRC_BLUE = new Track([
     ['fill', [{ x: BED_L.x + 22, y: BED_L.y + 44 }, ...IVC_X]],
     ['fill', [IVC[2], { x: G.raC.x - 12, y: G.raC.y + 26 }, { x: G.tricuspid.x, y: G.tricuspid.y }]],
@@ -561,6 +707,33 @@
 
   const stage = EV.stage('stage');
   const ctx = stage.ctx;
+
+  const svgArtImg = new Image();
+  svgArtImg.decoding = 'async';
+  svgArtImg.src = 'art/heart-anatomy.svg';
+  let svgArtReady = false;
+  svgArtImg.addEventListener('load', () => { svgArtReady = true; dirty = true; });
+  svgArtImg.addEventListener('error', () => { console.error('SVG_ART_LOAD_ERROR', svgArtImg.src); });
+
+  let routeDebugData = null;
+  let routeDebugLoading = false;
+  function ensureRouteDebug() {
+    if (!ROUTE_DEBUG || routeDebugData || routeDebugLoading) return;
+    routeDebugLoading = true;
+    fetch('prototype/svg-routes.json')
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((j) => { routeDebugData = j; dirty = true; })
+      .catch((err) => {
+        console.warn('ROUTE_DEBUG_FETCH_FAILED', err);
+        const s = document.createElement('script');
+        s.src = 'routes-data.js';
+        s.onload = () => { routeDebugData = window.SVG_ROUTES_DATA || null; dirty = true; };
+        s.onerror = (e) => { console.error('ROUTE_DEBUG_LOAD_ERROR', e); };
+        document.head.appendChild(s);
+      })
+      .finally(() => { routeDebugLoading = false; });
+  }
+  ensureRouteDebug();
 
 
   const el = (id) => document.getElementById(id);
@@ -595,12 +768,15 @@
   const s = makeState();
   let paused = false;
   let slowmo = false;
-  let labelsOn = true;
+  const narrowLabels = window.matchMedia && window.matchMedia('(max-width: 520px)').matches;
+  let labelsOn = !narrowLabels;
+  let labelsManual = false;
   let clock = 0;            // simulation seconds since load
   let rafId = null;
   let lastTime = 0;
   let interactions = 0;
   let dirty = false;
+  if (narrowLabels) labelsBtn.setAttribute('aria-pressed', 'false');
 
   /* Travel speed in track units per second at full flow. Both circuits
      are normalised to their own length so the blood takes a similar
@@ -612,15 +788,41 @@
   const trace = [];         // {t, ecg, ao} for the monitor strip
   const loopTrail = [];     // {t, v, p} for the pressure-volume loop
   const particles = [];
-  for (let i = 0; i < 26; i++) {
-    particles.push({ track: CIRC_BLUE, s: (i / 26) * CIRC_BLUE.total, span: BLUE_SPAN });
-    particles.push({ track: CIRC_RED, s: ((i + 0.5) / 26) * CIRC_RED.total, span: RED_SPAN });
+
+  function pickRouteTrack(color) {
+    if (ROUTE_TRACKS) {
+      if (color === 'blue') {
+        const fromSVC = Math.random() < 0.4;
+        const names = fromSVC ? ['blue-svc-right-lung', 'blue-svc-left-lung'] : ['blue-ivc-right-lung', 'blue-ivc-left-lung'];
+        const name = names[Math.floor(Math.random() * names.length)];
+        return ROUTE_TRACKS.blueTracks.find((t) => t.name === name) || ROUTE_TRACKS.blueTracks[0];
+      }
+      const list = ROUTE_TRACKS.redTracks;
+      return list[Math.floor(Math.random() * list.length)];
+    }
+    return color === 'blue' ? CIRC_BLUE : CIRC_RED;
   }
 
-  function resetParticles() {
-    for (const p of particles) {
-      p.s = p.track.total * (((p.s / p.track.total) % 1 + 1) % 1);
+  function makeParticle(color, s, span) {
+    return { color, track: pickRouteTrack(color), s, span };
+  }
+
+  const PARTICLE_COUNT_PER_COLOR = 40;
+  const PARTICLE_RADIUS = 4.4;
+  function initParticles() {
+    particles.length = 0;
+    for (let i = 0; i < PARTICLE_COUNT_PER_COLOR; i++) {
+      const blueTrack = pickRouteTrack('blue');
+      const redTrack = pickRouteTrack('red');
+      particles.push({ color: 'blue', track: blueTrack, s: (i / PARTICLE_COUNT_PER_COLOR) * blueTrack.total, span: BLUE_SPAN });
+      particles.push({ color: 'red', track: redTrack, s: ((i + 0.5) / PARTICLE_COUNT_PER_COLOR) * redTrack.total, span: RED_SPAN });
     }
+  }
+
+  initParticles();
+
+  function resetParticles() {
+    initParticles();
   }
 
   let svSmooth = 68;
@@ -674,6 +876,63 @@
     return base * hypertrophy;
   }
 
+  function svgArtPoint(p) {
+    return { x: SVG_ART_TX + p.x * SVG_ART_SCALE, y: SVG_ART_TY + p.y * SVG_ART_SCALE };
+  }
+
+  function drawRouteDebug() {
+    if (!ROUTE_DEBUG || !routeDebugData || !routeDebugData.routes) return;
+    ctx.save();
+    for (const route of routeDebugData.routes) {
+      const pts = route.points || [];
+      if (pts.length < 2) continue;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const p = svgArtPoint(pts[i]);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      const red = /^red|aorta/.test(route.name);
+      ctx.strokeStyle = red ? 'rgba(255,80,80,0.95)' : 'rgba(80,160,255,0.95)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+
+      // hidden dashed
+      ctx.beginPath();
+      let drawing = false;
+      for (let i = 0; i < pts.length; i++) {
+        const p = svgArtPoint(pts[i]);
+        const hidden = pts[i].tag === 'hidden';
+        if (hidden) {
+          if (!drawing) { ctx.moveTo(p.x, p.y); drawing = true; } else ctx.lineTo(p.x, p.y);
+        } else if (drawing) { drawing = false; ctx.moveTo(p.x, p.y); }
+      }
+      ctx.strokeStyle = red ? 'rgba(255,220,80,0.95)' : 'rgba(80,255,220,0.95)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 4]);
+      ctx.globalAlpha = 0.95;
+      ctx.stroke();
+
+      // offart faint
+      ctx.beginPath();
+      let off = false;
+      for (let i = 0; i < pts.length; i++) {
+        const p = svgArtPoint(pts[i]);
+        const isOff = pts[i].tag === 'offart';
+        if (isOff) {
+          if (!off) { ctx.moveTo(p.x, p.y); off = true; } else ctx.lineTo(p.x, p.y);
+        } else if (off) { off = false; ctx.moveTo(p.x, p.y); }
+      }
+      ctx.strokeStyle = red ? 'rgba(255,80,80,0.25)' : 'rgba(80,160,255,0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
 /* Apex crowding: the ventricles narrow and round as they squeeze. */
   function drawAnatomy() {
     const edvRef = 120 * params().preload;
@@ -692,6 +951,32 @@
     const csx = sx * (1 + 0.06 * iso) * (1 + 0.03 * s.sysC);
     const csy = sy * (1 - 0.15 * iso) * (1 - 0.02 * s.sysC);
     const baseDrop = 9 * s.sysC;
+
+    if (USE_SVG_ART && svgArtReady) {
+      const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const beatScale = reduceMotion ? 1 : (1.015 - 0.03 * clamp(s.sysC, 0, 1) + 0.005 * clamp(s.fillC, 0, 1));
+      const beatCx = SVG_ART_TX + (SVG_ROOT.w * SVG_ART_SCALE) / 2;
+      const beatCy = SVG_ART_TY + (SVG_ROOT.h * SVG_ART_SCALE) / 2;
+      if (!window.__beatLogged) { console.log('BEAT_VARS sysC fillC scale_range'); window.__beatLogged = true; }
+      ctx.save();
+      ctx.translate(beatCx, beatCy);
+      ctx.scale(beatScale, beatScale);
+      ctx.translate(-beatCx, -beatCy);
+      ctx.save();
+      ctx.shadowColor = 'rgba(125,211,252,0.35)';
+      ctx.shadowBlur = 18;
+      ctx.drawImage(svgArtImg, SVG_ART_TX, SVG_ART_TY, SVG_ROOT.w * SVG_ART_SCALE, SVG_ROOT.h * SVG_ART_SCALE);
+      ctx.restore();
+      drawRouteDebug();
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,255,255,0.35)';
+      ctx.shadowBlur = 8;
+      drawParticles();
+      ctx.restore();
+      ctx.restore();
+      if (labelsOn) drawLabels(hypertrophy);
+      return;
+    }
 
     // Everything anatomical is authored in the roomier SRC space and
     // scaled into its frame here, so a shorter frame never forces the
@@ -772,6 +1057,7 @@
     // the heart.
     drawParticles();
     ctx.restore();
+    drawRouteDebug();
     if (labelsOn) drawLabels(hypertrophy);
   }
 
@@ -1052,28 +1338,44 @@
      stops dead whenever every valve is shut. Advancing here rather
      than inside the draw call keeps it frame-rate independent and
      means it freezes with the simulation. */
+  function particleOpacity(tag) {
+    if (tag === 'hidden' || tag === 'offart') return 0.25;
+    if (tag === 'bridge') return 0.45;
+    return 1;
+  }
+
   function advanceParticles(dt) {
     for (const p of particles) {
       const flow = p.track.at(p.s).src === 'eject' ? s.ejectC : s.fillC;
       p.s += flow * PARTICLE_SPEED * p.span * dt;
+      while (p.s >= p.track.total) {
+        const overflow = p.s - p.track.total;
+        p.color = p.color === 'blue' ? 'red' : 'blue';
+        p.track = pickRouteTrack(p.color);
+        p.s = overflow;
+      }
+      if (p.s < 0) p.s = 0;
     }
   }
 
   function drawParticles() {
     for (const p of particles) {
       const q = p.track.at(p.s);
-      const o = oxygenation(q, p.track);
-      const r = 3.4;
+      const o = p.color === 'red' ? 1 : 0;
+      const alpha = particleOpacity(q.tag);
+      const r = PARTICLE_RADIUS;
+      const pos = USE_SVG_ART ? svgArtPoint(q) : q;
+      const dpos = USE_SVG_ART ? { x: q.dx * SVG_ART_SCALE, y: q.dy * SVG_ART_SCALE } : { x: q.dx, y: q.dy };
       ctx.beginPath();
-      ctx.moveTo(q.x - q.dx * 9, q.y - q.dy * 9);
-      ctx.lineTo(q.x, q.y);
-      ctx.strokeStyle = mixHex(COL.deoxLit, COL.oxyLit, o, 0.75);
-      ctx.lineWidth = 1.6;
+      ctx.moveTo(pos.x - dpos.x * 10, pos.y - dpos.y * 10);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.strokeStyle = mixHex(COL.deoxLit, COL.oxyLit, o, 0.75 * alpha);
+      ctx.lineWidth = 2.0;
       ctx.lineCap = 'round';
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = mixHex(COL.deoxLit, COL.oxyLit, o);
+      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = mixHex(COL.deoxLit, COL.oxyLit, o, alpha);
       ctx.fill();
       ctx.lineCap = 'butt';
     }
@@ -1097,74 +1399,102 @@
       retuning the anatomy can never push a name off the frame or across
       into the pressure-volume loop. */
   function drawLabels(hypertrophy) {
+    const artBox = {
+      x0: SVG_ART_TX,
+      y0: SVG_ART_TY,
+      x1: SVG_ART_TX + SVG_ROOT.w * SVG_ART_SCALE,
+      y1: SVG_ART_TY + SVG_ROOT.h * SVG_ART_SCALE
+    };
     const pad = 6;
-    const box = {
-      x0: ANAT.x + pad, y0: ANAT.y + pad,
-      x1: ANAT.x + ANAT.w - pad, y1: ANAT.y + ANAT.h - pad
+    const panelBox = { x0: ANAT.x + pad, y0: ANAT.y + pad, x1: ANAT.x + ANAT.w - pad, y1: ANAT.y + ANAT.h - pad };
+    const bboxes = {
+      right_atrium: { x: 132.86257934570312, y: 262.152587890625, w: 137.724853515625, h: 246.486572265625 },
+      right_ventricle: { x: 181.85101318359375, y: 358.44915771484375, w: 261.7782897949219, h: 231.406494140625 },
+      left_atrium: { x: 309.40869140625, y: 224.3628692626953, w: 150.25369262695312, h: 144.44410705566406 },
+      left_ventricle: { x: 298.89501953125, y: 314.1732177734375, w: 209.07318115234375, h: 243.98809814453125 },
+      aorta: { x: 216.14764404296875, y: 50.41160202026367, w: 193.0977783203125, h: 345.39361572265625 },
+      superior_vena_cava: { x: 113.16728210449219, y: 61.18455505371094, w: 157.20079040527344, h: 227.97926330566406 },
+      inferior_vena_cava: { x: 145.21153259277344, y: 455.9205017089844, w: 77.75602722167969, h: 154.46310424804688 },
+      pulmonary_artery_1: { x: 259.6564025878906, y: 164.3712921142578, w: 230.28955078125, h: 230.32969665527344 },
+      pulmonary_vein_1: { x: 101.3027572631836, y: 209.79661560058594, w: 401.6329345703125, h: 52.95341491699219 }
     };
-    ctx.textAlign = 'center';
+    function anchorFor(id) {
+      const b = bboxes[id];
+      return svgArtPoint({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    }
+    const lungL = routeByName('blue-svc-left');
+    const lungR = routeByName('blue-svc-right');
+    const aoExits = ['aorta-top-left', 'aorta-top-middle', 'aorta-top-right'].map(routeByName).filter(Boolean);
+    const sysAnchor = aoExits.length ? svgArtPoint({ x: aoExits[2].points[aoExits[2].points.length - 1].x, y: aoExits[2].points[aoExits[2].points.length - 1].y }) : svgArtPoint({ x: 409, y: 13 });
+
+    const labels = [
+      { text: 'RIGHT ATRIUM', anchor: anchorFor('right_atrium'), col: 'left', color: COL.deoxLit },
+      { text: 'RIGHT VENTRICLE', anchor: anchorFor('right_ventricle'), col: 'left', color: COL.deoxLit },
+      { text: 'SUPERIOR VENA CAVA', anchor: anchorFor('superior_vena_cava'), col: 'left', color: COL.dim },
+      { text: 'INFERIOR VENA CAVA', anchor: anchorFor('inferior_vena_cava'), col: 'left', color: COL.dim },
+      { text: 'PULMONARY ARTERY', anchor: anchorFor('pulmonary_artery_1'), col: 'left', color: COL.dim },
+      { text: 'LUNG (LEFT)', anchor: lungL ? svgArtPoint(lungL.points[lungL.points.length - 1]) : svgArtPoint({ x: 60, y: 176 }), col: 'left', color: COL.dim },
+      { text: 'LEFT ATRIUM', anchor: anchorFor('left_atrium'), col: 'right', color: COL.oxyLit },
+      { text: 'LEFT VENTRICLE', anchor: anchorFor('left_ventricle'), col: 'right', color: COL.oxyLit },
+      { text: 'AORTA', anchor: anchorFor('aorta'), col: 'right', color: COL.dim },
+      { text: 'PULMONARY VEINS', anchor: anchorFor('pulmonary_vein_1'), col: 'right', color: COL.dim },
+      { text: 'LUNG (RIGHT)', anchor: lungR ? svgArtPoint(lungR.points[lungR.points.length - 1]) : svgArtPoint({ x: 610, y: 180 }), col: 'right', color: COL.dim },
+      { text: 'SYSTEMIC BED', anchor: sysAnchor, col: 'right', color: COL.dim },
+      { text: 'LV WALL ' + Math.round(10 * hypertrophy) + ' mm', anchor: svgArtPoint({ x: 420, y: 470 }), col: 'right', color: COL.muscleLit }
+    ];
+
+    const colX = { left: panelBox.x0 + 2, right: panelBox.x1 - 2 };
+    const colAlign = { left: 'left', right: 'right' };
+    const byCol = { left: labels.filter((l) => l.col === 'left'), right: labels.filter((l) => l.col === 'right') };
+    for (const col of ['left', 'right']) {
+      const items = byCol[col].sort((a, b) => a.anchor.y - b.anchor.y);
+      ctx.font = '600 10px system-ui, sans-serif';
+      let y = panelBox.y0 + 10;
+      for (const item of items) {
+        const w = ctx.measureText(item.text).width;
+        item.w = w;
+        item.h = 14;
+        item.x = col === 'left' ? colX.left : colX.right - w;
+        item.y = clamp(item.anchor.y, y, panelBox.y1 - 8);
+        y = item.y + 18;
+      }
+      for (let i = items.length - 1; i > 0; i--) {
+        if (items[i].y - items[i - 1].y < 18) items[i - 1].y = items[i].y - 18;
+      }
+      for (let i = 0; i < items.length; i++) {
+        items[i].y = clamp(items[i].y, panelBox.y0 + 10 + i * 18, panelBox.y1 - 8 - (items.length - 1 - i) * 18);
+      }
+    }
+
+    ctx.save();
+    ctx.font = '600 10px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-
-    // Chamber names ride just outside their own cavity, in a plate that is
-    // nudged back inside the frame if it would overhang.
-    const tag = (pt, text, colour) => {
-      ctx.font = '700 10px system-ui, sans-serif';
-      const w = Math.min(ctx.measureText(text).width + 12, ANAT.w - 2 * pad);
-      const cx = clamp(pt.x, box.x0 + w / 2, box.x1 - w / 2);
-      const cy = clamp(pt.y, box.y0 + 8, box.y1 - 8);
-      ctx.fillStyle = 'rgba(8,12,24,0.72)';
-      panel(cx - w / 2, cy - 8, w, 16, 4);
-      ctx.fill();
-      ctx.fillStyle = colour;
-      ctx.fillText(text, cx, cy);
-    };
-
-    // Vessel names are set flush against the vessel they name, then pulled
-    // back to whichever frame edge is nearer.
-    const vesselTag = (pt, text, side) => {
-      ctx.font = '600 9px system-ui, sans-serif';
-      const w = ctx.measureText(text).width;
-      const x = side < 0
-        ? clamp(pt.x, box.x0 + w, box.x1)
-        : clamp(pt.x, box.x0, box.x1 - w);
-      const y = clamp(pt.y, box.y0 + 6, box.y1 - 6);
-      ctx.fillStyle = COL.dim;
-      ctx.textAlign = side < 0 ? 'left' : 'right';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, x, y);
-    };
-
-    // The two ventricles share one apex, so their names sit at one height: a
-    // pair of labels at different heights reads as a difference in the anatomy
-    // rather than as the same muscle seen from two sides. The atria are left
-    // following their own centres, because those really are offset.
-    tag(mapPt(G.raC.x - 30, G.raC.y - 84), 'RIGHT ATRIUM', COL.deoxLit);
-    tag(mapPt(G.rvBase.x - 34, LVY + VENT_H + 52), 'RIGHT VENTRICLE', COL.deoxLit);
-    tag(mapPt(G.laC.x + 40, G.laC.y - 78), 'LEFT ATRIUM', COL.oxyLit);
-    tag(mapPt(LVX + 30, LVY + VENT_H + 52), 'LEFT VENTRICLE', COL.oxyLit);
-    tag(mapPt(LUNG_L.x, LUNG_L.y), 'LUNG', COL.dim);
-    tag(mapPt(BED_R.x - 44, BED_R.y + 120), 'SYSTEMIC BED', COL.dim);
-
-    // Superior vena cava and pulmonary artery both set out from the top of the
-    // panel on near-identical x, and flush-set on opposite edges they ended a
-    // single pixel apart. Separating them by height puts each name beside the
-    // vessel it names instead of in one crowded band.
-    vesselTag(mapPt(G.aortic.x + 118, LVY - 220), 'AORTA', 1);
-    vesselTag(mapPt(G.raC.x - 40, LVY - 240), 'SUPERIOR VENA CAVA', 1);
-    vesselTag(mapPt(G.pulmonary.x - 96, LVY - 190), 'PULMONARY ARTERY', -1);
-    vesselTag(mapPt(G.raC.x - 100, LVY + 150), 'INFERIOR VENA CAVA', -1);
-    vesselTag(mapPt(G.laC.x + 132, LVY - 178), 'PULMONARY VEINS', -1);
-
-    // Pressure overload shows up as a wall the eye can measure.
-    const wall = Math.round(10 * hypertrophy);
-    ctx.font = '700 9px system-ui, sans-serif';
-    ctx.fillStyle = COL.muscleLit;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    const wallPt = mapPt(LVX + 80, LVY + 0.52 * VENT_H);
-    ctx.fillText('LV WALL ' + wall + ' mm',
-      clamp(wallPt.x, box.x0, box.x1 - 74),
-      clamp(wallPt.y, box.y0 + 6, box.y1 - 6));
+    for (const item of labels) {
+      const x0 = item.x;
+      const x1 = item.x + item.w;
+      const y = item.y;
+      const anchor = item.anchor;
+      const ax = clamp(anchor.x, artBox.x0, artBox.x1);
+      const ay = clamp(anchor.y, artBox.y0, artBox.y1);
+      const lx = item.col === 'left' ? x1 + 2 : x0 - 2;
+      ctx.strokeStyle = 'rgba(148,163,184,0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(lx, y);
+      ctx.lineTo(ax, ay);
+      ctx.stroke();
+      ctx.fillStyle = item.color;
+      ctx.textAlign = item.col === 'left' ? 'left' : 'right';
+      ctx.fillText(item.text, item.col === 'left' ? x0 : x1, y);
+    }
+    ctx.restore();
+    console.log('LABEL_LAYOUT');
+    for (const item of labels) {
+      console.log('LABEL', item.text, 'anchor=' + JSON.stringify({ x: +item.anchor.x.toFixed(2), y: +item.anchor.y.toFixed(2) }), 'col=' + item.col);
+    }
+    window.__heartLabelDebug = labels.map((item) => ({ text: item.text, x: item.x, y: item.y, w: ctx.measureText(item.text).width, h: 8, anchor: item.anchor, col: item.col }));
+    window.__heartArtBox = { x: artBox.x0, y: artBox.y0, w: artBox.x1 - artBox.x0, h: artBox.y1 - artBox.y0 };
+    window.__heartLabelsOn = labelsOn;
   }
 
   /* Drawn outside the scaled anatomy: the readouts are about the model,
@@ -1574,6 +1904,9 @@
     while (loopTrail.length && clock - loopTrail[0].t > 2.6) loopTrail.shift();
   }
 
+  const perfWanted = new URLSearchParams(location.search).get('perf') === '1';
+  let perfFrames = 0;
+  let perfSum = 0;
   function tick(now) {
     const dt = EV.delta(now, lastTime);
     lastTime = now;
@@ -1581,9 +1914,15 @@
     // no reason to repaint a frame that would look identical. A control
     // interaction flips `dirty` and gets one fresh frame instead.
     if (dt > 0 && !paused) {
+      const t0 = performance.now();
       update(dt);
       syncReadout(dt);
       render();
+      if (perfWanted && perfFrames < 120) {
+        perfSum += performance.now() - t0;
+        perfFrames++;
+        if (perfFrames === 120) console.log('PERF_AVG_MS_PER_FRAME=' + (perfSum / 120).toFixed(3));
+      }
     } else if (dirty) {
       // Paused or reduced motion: nothing is advancing, but a control
       // still has to be able to refresh the numbers on screen.
@@ -1673,9 +2012,23 @@
 
   EV.onToggle(labelsBtn, () => {
     labelsOn = !labelsOn;
+    labelsManual = true;
     EV.label(labelsBtn, 'tag', labelsOn ? 'Labels on' : 'Labels off');
     return labelsOn;
   });
+
+  if (window.matchMedia) {
+    const narrowMq = window.matchMedia('(max-width: 520px)');
+    const onNarrowChange = (e) => {
+      if (labelsManual) return;
+      labelsOn = !e.matches;
+      labelsBtn.setAttribute('aria-pressed', labelsOn ? 'true' : 'false');
+      EV.label(labelsBtn, 'tag', labelsOn ? 'Labels on' : 'Labels off');
+      dirty = true;
+    };
+    if (narrowMq.addEventListener) narrowMq.addEventListener('change', onNarrowChange);
+    else if (narrowMq.addListener) narrowMq.addListener(onNarrowChange);
+  }
 
   /* Space pauses and S slows, but only when the keystroke is not already
      meaningful somewhere else: a focused button should activate itself,
@@ -1703,12 +2056,13 @@
     applyPreset('rest');
     paused = false;
     slowmo = false;
-    labelsOn = true;
+    labelsManual = false;
+    labelsOn = !(window.matchMedia && window.matchMedia('(max-width: 520px)').matches);
     pauseBtn.setAttribute('aria-pressed', 'false');
     EV.label(pauseBtn, 'pause', 'Pause');
     slowBtn.setAttribute('aria-pressed', 'false');
-    labelsBtn.setAttribute('aria-pressed', 'true');
-    EV.label(labelsBtn, 'tag', 'Labels on');
+    labelsBtn.setAttribute('aria-pressed', labelsOn ? 'true' : 'false');
+    EV.label(labelsBtn, 'tag', labelsOn ? 'Labels on' : 'Labels off');
     interactions = 0;
     svSmooth = 68;
 
