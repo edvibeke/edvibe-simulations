@@ -715,6 +715,13 @@
   svgArtImg.addEventListener('load', () => { svgArtReady = true; dirty = true; });
   svgArtImg.addEventListener('error', () => { console.error('SVG_ART_LOAD_ERROR', svgArtImg.src); });
 
+  const svgArtTrueImg = new Image();
+  svgArtTrueImg.decoding = 'async';
+  svgArtTrueImg.src = 'art/heart-anatomy-true.svg';
+  let svgArtTrueReady = false;
+  svgArtTrueImg.addEventListener('load', () => { svgArtTrueReady = true; dirty = true; });
+  svgArtTrueImg.addEventListener('error', () => { console.error('SVG_ART_TRUE_LOAD_ERROR', svgArtTrueImg.src); });
+
   let routeDebugData = null;
   let routeDebugLoading = false;
   function ensureRouteDebug() {
@@ -752,6 +759,8 @@
   const pauseBtn = el('pauseBtn');
   const slowBtn = el('slowBtn');
   const labelsBtn = el('labelsBtn');
+  const trueColoursBtn = el('trueColoursBtn');
+  const trueColoursCaption = el('trueColoursCaption');
   const presetBtns = Array.from(document.querySelectorAll('[data-preset]'));
 
   /* ══ State ═════════════════════════════════════════════════ */
@@ -771,12 +780,15 @@
   const narrowLabels = window.matchMedia && window.matchMedia('(max-width: 520px)').matches;
   let labelsOn = !narrowLabels;
   let labelsManual = false;
+  let trueColours = new URLSearchParams(location.search).get('true') === '1';
   let clock = 0;            // simulation seconds since load
   let rafId = null;
   let lastTime = 0;
   let interactions = 0;
   let dirty = false;
   if (narrowLabels) labelsBtn.setAttribute('aria-pressed', 'false');
+  if (trueColoursBtn) trueColoursBtn.setAttribute('aria-pressed', trueColours ? 'true' : 'false');
+  if (trueColoursCaption) trueColoursCaption.hidden = !trueColours;
 
   /* Travel speed in track units per second at full flow. Both circuits
      are normalised to their own length so the blood takes a similar
@@ -952,7 +964,9 @@
     const csy = sy * (1 - 0.15 * iso) * (1 - 0.02 * s.sysC);
     const baseDrop = 9 * s.sysC;
 
-    if (USE_SVG_ART && svgArtReady) {
+    const activeArtImg = trueColours ? svgArtTrueImg : svgArtImg;
+    const activeArtReady = trueColours ? svgArtTrueReady : svgArtReady;
+    if (USE_SVG_ART && activeArtReady) {
       const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const beatScale = reduceMotion ? 1 : (1.015 - 0.03 * clamp(s.sysC, 0, 1) + 0.005 * clamp(s.fillC, 0, 1));
       const beatCx = SVG_ART_TX + (SVG_ROOT.w * SVG_ART_SCALE) / 2;
@@ -965,12 +979,13 @@
       ctx.save();
       ctx.shadowColor = 'rgba(125,211,252,0.35)';
       ctx.shadowBlur = 18;
-      ctx.drawImage(svgArtImg, SVG_ART_TX, SVG_ART_TY, SVG_ROOT.w * SVG_ART_SCALE, SVG_ROOT.h * SVG_ART_SCALE);
+      ctx.drawImage(activeArtImg, SVG_ART_TX, SVG_ART_TY, SVG_ROOT.w * SVG_ART_SCALE, SVG_ROOT.h * SVG_ART_SCALE);
       ctx.restore();
       drawRouteDebug();
       ctx.save();
-      ctx.shadowColor = 'rgba(255,255,255,0.35)';
-      ctx.shadowBlur = 8;
+      const glowAlpha = trueColours ? 0.5 : 0.35;
+      ctx.shadowColor = trueColours ? 'rgba(139,26,43,' + glowAlpha + ')' : 'rgba(255,255,255,' + glowAlpha + ')';
+      ctx.shadowBlur = 4;
       drawParticles();
       ctx.restore();
       ctx.restore();
@@ -1055,7 +1070,11 @@
     // here used to drop them into panel space, where they landed at the raw
     // authored coordinates: wrong scale, wrong place, and visibly outside
     // the heart.
+    ctx.save();
+    ctx.shadowColor = trueColours ? 'rgba(139,26,43,0.5)' : 'rgba(255,255,255,0.35)';
+    ctx.shadowBlur = 4;
     drawParticles();
+    ctx.restore();
     ctx.restore();
     drawRouteDebug();
     if (labelsOn) drawLabels(hypertrophy);
@@ -1344,6 +1363,18 @@
     return 1;
   }
 
+  function particleColor(p, alpha) {
+    if (trueColours) {
+      const hex = p.color === 'blue' ? '#7a1226' : '#ff2d3a';
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+    const o = p.color === 'red' ? 1 : 0;
+    return mixHex(COL.deoxLit, COL.oxyLit, o, alpha);
+  }
+
   function advanceParticles(dt) {
     for (const p of particles) {
       const flow = p.track.at(p.s).src === 'eject' ? s.ejectC : s.fillC;
@@ -1361,22 +1392,44 @@
   function drawParticles() {
     for (const p of particles) {
       const q = p.track.at(p.s);
-      const o = p.color === 'red' ? 1 : 0;
       const alpha = particleOpacity(q.tag);
       const r = PARTICLE_RADIUS;
       const pos = USE_SVG_ART ? svgArtPoint(q) : q;
-      const dpos = USE_SVG_ART ? { x: q.dx * SVG_ART_SCALE, y: q.dy * SVG_ART_SCALE } : { x: q.dx, y: q.dy };
+      const rawDx = USE_SVG_ART ? q.dx * SVG_ART_SCALE : q.dx;
+      const rawDy = USE_SVG_ART ? q.dy * SVG_ART_SCALE : q.dy;
+      const mag = Math.hypot(rawDx, rawDy) || 1;
+      const ux = rawDx / mag;
+      const uy = rawDy / mag;
+      const px = -uy;
+      const py = ux;
+      const rx = r * 1.0;
+      const ry = r * 0.55;
+
       ctx.beginPath();
-      ctx.moveTo(pos.x - dpos.x * 10, pos.y - dpos.y * 10);
+      ctx.moveTo(pos.x - ux * 10, pos.y - uy * 10);
       ctx.lineTo(pos.x, pos.y);
-      ctx.strokeStyle = mixHex(COL.deoxLit, COL.oxyLit, o, 0.75 * alpha);
+      ctx.strokeStyle = particleColor(p, 0.55 * alpha);
       ctx.lineWidth = 2.0;
       ctx.lineCap = 'round';
       ctx.stroke();
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      ctx.rotate(Math.atan2(uy, ux));
       ctx.beginPath();
-      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = mixHex(COL.deoxLit, COL.oxyLit, o, alpha);
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = particleColor(p, alpha);
       ctx.fill();
+      if (trueColours) {
+        ctx.strokeStyle = 'rgba(255,226,226,0.8)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.15, 0, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2);
+      ctx.fillStyle = particleColor(p, Math.min(1, alpha * 1.35));
+      ctx.fill();
+      ctx.restore();
       ctx.lineCap = 'butt';
     }
   }
@@ -1907,6 +1960,7 @@
   const perfWanted = new URLSearchParams(location.search).get('perf') === '1';
   let perfFrames = 0;
   let perfSum = 0;
+  let perfDone = false;
   function tick(now) {
     const dt = EV.delta(now, lastTime);
     lastTime = now;
@@ -1921,7 +1975,15 @@
       if (perfWanted && perfFrames < 120) {
         perfSum += performance.now() - t0;
         perfFrames++;
-        if (perfFrames === 120) console.log('PERF_AVG_MS_PER_FRAME=' + (perfSum / 120).toFixed(3));
+        if (perfFrames === 120) {
+          const v = (perfSum / 120).toFixed(3);
+          console.log('PERF_AVG_MS_PER_FRAME=' + v);
+          document.title = 'PERF_AVG_MS_PER_FRAME=' + v;
+          let pel = document.getElementById('perf-out');
+          if (!pel) { pel = document.createElement('div'); pel.id = 'perf-out'; pel.style.display = 'none'; document.body.appendChild(pel); }
+          pel.textContent = 'PERF_AVG_MS_PER_FRAME=' + v;
+          perfDone = true;
+        }
       }
     } else if (dirty) {
       // Paused or reduced motion: nothing is advancing, but a control
@@ -2016,6 +2078,17 @@
     EV.label(labelsBtn, 'tag', labelsOn ? 'Labels on' : 'Labels off');
     return labelsOn;
   });
+
+  if (trueColoursBtn) {
+    EV.onToggle(trueColoursBtn, () => {
+      trueColours = !trueColours;
+      EV.label(trueColoursBtn, 'droplet', 'True colours');
+      trueColoursBtn.setAttribute('aria-pressed', trueColours ? 'true' : 'false');
+      if (trueColoursCaption) trueColoursCaption.hidden = !trueColours;
+      dirty = true;
+      return trueColours;
+    });
+  }
 
   if (window.matchMedia) {
     const narrowMq = window.matchMedia('(max-width: 520px)');

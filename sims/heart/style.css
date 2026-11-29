@@ -13,6 +13,14 @@
 }
 .ev-credit a { color: var(--ev-primary-2); }
 
+.ev-caption {
+  max-width: 1000px;
+  margin: 8px auto 0;
+  padding: 0 2px;
+  font-size: 0.8rem;
+  color: var(--ev-text-dim);
+}
+
 /* A slider that owns a full row: arterial resistance is the odd
    one out, and a half-width track reads as a mistake. */
 .ev-control--wide { grid-column: 1 / -1; }

@@ -13,3 +13,5 @@ Later editors shown on the Commons file history include Jmarchn, Nyq, Yupik, Glr
 Modifications made here: the original SVG was copied to `sims/heart/art/heart-anatomy.svg`; layer `layer7` (Text) and layer `layer3` (Arrows) were removed; an adaptation comment was added after the XML declaration. The original file in `sims/heart/prototype/` is unchanged.
 
 The adapted artwork remains licensed under CC BY-SA 3.0. The simulation code is separate from this artwork and is not covered by this artwork licence.
+
+`heart-anatomy-true.svg` is a recoloured variant of the adapted artwork, same licence.
